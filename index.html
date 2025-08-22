@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Battle Royale of Shame</title>
+<style>
+  :root{
+    --arena-w: 1000px;
+    --arena-h: 460px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: "Arial Black", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    color:#eee;
+    background:#000;
+    overflow-x:hidden;
+  }
+
+  /* ⚔️ Gladiator arena background */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    background:
+      linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.55)),
+      url('https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1600&q=80')
+      center center/cover no-repeat;
+    z-index:-3;
+    filter: contrast(1.2) saturate(1.05);
+  }
+
+  /* 🔥 Ambient ember/dust particles (CSS-only) */
+  .ember{
+    position:fixed; bottom:-10vh;
+    width:4px; height:4px; border-radius:50%;
+    background: rgba(255,180,120,.85);
+    opacity:.9;
+    z-index:-1;
+    animation:emberFloat linear infinite;
+  }
+  @keyframes emberFloat{
+    0%{ transform:translate(0,0) scale(.9); opacity:.9;}
+    100%{ transform:translate(40px,-120vh) scale(.5); opacity:0;}
+  }
+
+  /* ⚡ Lightning overlay */
+  .lightning{
+    position:fixed; inset:0;
+    background:#fff;
+    opacity:0; z-index:-1;
+    animation:flash 14s infinite;
+  }
+  @keyframes flash{
+    0%, 96%, 100% {opacity:0;}
+    97% {opacity:.7;}
+    98% {opacity:0;}
+    99% {opacity:.45;}
+  }
+
+  /* Title */
+  h1{
+    text-align:center; margin:12px 8px 0;
+    font-size:clamp(28px,4.5vw,40px);
+    color:#e21;
+    letter-spacing:.5px;
+    text-shadow:0 0 10px #400;
+  }
+  .subtitle{
+    text-align:center; margin:2px 8px 10px; color:#ccc; font-size:.95rem;
+  }
+
+  /* Arena */
+  .arena{
+    position:relative;
+    width:min(95vw,var(--arena-w));
+    height: min(60vh, var(--arena-h));
+    margin: 10px auto;
+    background: rgba(0,0,0,.6);
+    border:2px solid #4a0000;
+    border-radius:14px;
+    overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,.6) inset, 0 0 20px rgba(100,0,0,.4);
+  }
+  .fighter{
+    position:absolute;
+    width:74px; height:74px;
+    border-radius:12px;
+    display:flex; align-items:center; justify-content:center;
+    background: rgba(139,0,0,.86);
+    color:#fff; font-weight:900;
+    letter-spacing:.3px;
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:0 4px 10px rgba(0,0,0,.5);
+    transition: transform .45s ease;
+    user-select:none;
+  }
+  .fighter[data-name="Kidd"]{
+    background: linear-gradient(145deg, rgba(150,0,40,.9), rgba(100,0,25,.9));
+    border:1px solid rgba(255,192,203,.25);
+  }
+  .crowned::after{
+    content:"👑"; position:absolute; top:-26px; font-size:2.1rem;
+    animation:glow 1s infinite alternate;
+  }
+  @keyframes glow{
+    from{ text-shadow:0 0 6px gold, 0 0 12px orange;}
+    to{   text-shadow:0 0 16px yellow, 0 0 28px gold;}
+  }
+
+  /* Controls */
+  .controls{ display:flex; gap:10px; justify-content:center; margin:8px 0 4px;}
+  .btn{
+    appearance:none; border:none; cursor:pointer; border-radius:10px;
+    padding:10px 16px; font-weight:800; letter-spacing:.4px;
+    box-shadow:0 6px 16px rgba(0,0,0,.35);
+  }
+  .btn-start{ background:#e21; color:#fff;}
+  .btn-reset{ background:#333; color:#eee;}
+  .btn:disabled{ opacity:.5; cursor:not-allowed;}
+
+  /* Panels */
+  .wrap {display:grid; gap:10px; width:min(95vw, var(--arena-w)); margin:0 auto 16px;}
+  @media (min-width:900px){
+    .wrap { grid-template-columns: 1fr 1fr; align-items:start; }
+  }
+
+  #log, #rankings{
+    background: rgba(15,15,15,.9);
+    border-radius:10px;
+    padding:10px;
+    max-height:260px;
+    overflow:auto;
+  }
+  #log p{ margin:6px 0; color:#ff4444; }
+  #rankings h2{ margin:0 0 10px; color:gold; text-align:center; }
+  .rank-entry{
+    background: rgba(80,0,0,.7);
+    color:#fff; padding:7px 10px; margin:5px 0; border-radius:8px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+
+  /* Kill log flash + shake */
+  @keyframes killFlash{
+    0% { color:#fff; transform:translateX(0); }
+    25%{ color:#ff2a2a; transform:translateX(-6px); }
+    50%{ color:#a80000; transform:translateX(6px); }
+    75%{ color:#d00000; transform:translateX(-5px); }
+    100%{ color:#fff; transform:translateX(0); }
+  }
+  .kill-entry{ font-weight:800; }
+  .kill-entry.flash{ animation: killFlash .6s ease; }
+
+  /* Blood splatter (per kill) */
+  .splatter{
+    position:absolute; width:120px; height:120px;
+    background:url('https://i.imgur.com/DyZwW8H.png') center/contain no-repeat;
+    pointer-events:none; opacity:0; transform:scale(.2) rotate(0deg);
+    animation: splat 900ms ease-out forwards;
+    mix-blend-mode: screen;
+  }
+  @keyframes splat{
+    0%{opacity:0; transform:scale(.2) rotate(0deg)}
+    50%{opacity:1; transform:scale(1.2) rotate(18deg)}
+    100%{opacity:.85; transform:scale(1) rotate(-10deg)}
+  }
+
+  /* Final blood lens + winner overlay */
+  #blood-lens{
+    position:fixed; inset:0;
+    background:url('https://i.imgur.com/DyZwW8H.png') center/cover no-repeat;
+    opacity:0; z-index:9998; animation:bloodFade 2.8s ease forwards;
+  }
+  @keyframes bloodFade{
+    0%{opacity:0} 20%{opacity:1} 80%{opacity:1} 100%{opacity:0}
+  }
+  #winner-overlay{
+    position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:rgba(0,0,0,.9); color:gold; font-weight:900;
+    text-shadow:0 0 20px #700, 0 0 40px #400;
+    opacity:0; z-index:9999; animation:fadeIn 1.4s ease forwards;
+  }
+  @keyframes fadeIn{ to{opacity:1} }
+  .crown{ font-size: clamp(60px, 12vw, 110px); animation:pulse 1.5s infinite; }
+  @keyframes pulse{ 0%{transform:scale(1)} 50%{transform:scale(1.2)} 100%{transform:scale(1)} }
+  .winner-name{ font-size: clamp(28px, 6vw, 48px); margin-top:10px; }
+
+  /* Utility */
+  .muted{ opacity:.75; font-weight:700; }
+</style>
+</head>
+<body>
+  <!-- Effects -->
+  <div class="lightning"></div>
+  <script>
+    // Spawn embers (JS so we can randomize)
+    for(let i=0;i<28;i++){
+      const e=document.createElement('div');
+      e.className='ember';
+      e.style.left = Math.random()*100 + 'vw';
+      e.style.animationDuration = (7 + Math.random()*7) + 's';
+      e.style.animationDelay = (Math.random()*7) + 's';
+      document.body.appendChild(e);
+    }
+  </script>
+
+  <h1>Battle Royale of Shame</h1>
+  <div class="subtitle">Gladiator arena • random & gory • live log • 1st = winner, 10th = first out</div>
+
+  <div class="arena" id="arena"></div>
+
+  <div class="controls">
+    <button id="startBtn" class="btn btn-start">Start</button>
+    <button id="resetBtn" class="btn btn-reset">Reset</button>
+  </div>
+
+  <div class="wrap">
+    <div id="log" aria-live="polite"></div>
+    <div id="rankings"><h2>Final Rankings</h2></div>
+  </div>
+
+<script>
+  // ====== DATA ======
+  const FIGHTERS = ["BB","LB","Shrew","Smith","Meeks","Daughtry","Shinn","Neal","Wright","Kidd"]; // Kidd is female
+  let alive = [];
+  let eliminatedOrder = []; // in the order they die (first here = 10th place)
+  let running = false;
+  let turnTimer = null;
+
+  const arena = document.getElementById('arena');
+  const logBox = document.getElementById('log');
+  const rankingsBox = document.getElementById('rankings');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  // ====== INIT ======
+  resetBattle();
+
+  startBtn.onclick = () => { if(!running){ startBattle(); } };
+  resetBtn.onclick = resetBattle;
+
+  function resetBattle(){
+    running=false;
+    clearTimeout(turnTimer);
+    arena.innerHTML='';
+    logBox.innerHTML='';
+    rankingsBox.innerHTML='<h2>Final Rankings</h2>';
+    alive = [...FIGHTERS];
+    eliminatedOrder = [];
+
+    // place fighters
+    const W = arena.clientWidth, H = arena.clientHeight;
+    alive.forEach((name, i)=>{
+      const node = document.createElement('div');
+      node.className = 'fighter';
+      node.dataset.name = name;
+      node.textContent = name;
+      const left = Math.max(2, Math.random()* (W-80));
+      const top  = Math.max(2, Math.random()* (H-80));
+      node.style.left = left + 'px';
+      node.style.top = top + 'px';
+      // small drift
+      setTimeout(()=> drift(node), 50+Math.random()*500);
+      arena.appendChild(node);
+    });
+
+    startBtn.disabled = false;
+  }
+
+  function startBattle(){
+    running=true;
+    startBtn.disabled = true;
+    scheduleNextTurn();
+  }
+
+  function scheduleNextTurn(){
+    if(!running) return;
+    // random pace between 1.2s and 2.6s
+    const delay = 1200 + Math.random()*1400;
+    turnTimer = setTimeout(runTurn, delay);
+  }
+
+  function runTurn(){
+    if(alive.length <= 1){
+      finishBattle();
+      return;
+    }
+    const attacker = pickRandom(alive);
+    let victim = pickRandom(alive);
+    if(attacker===victim){ scheduleNextTurn(); return; }
+
+    // Cinematic methods (gory)
+    const methods = [
+      `splits ${victim}'s helm with a rusted machete — crimson rains.`,
+      `smashes ${victim} into the stone with a spiked shield — bones snap.`,
+      `impales ${victim} on broken rebar — twitching stillness.`,
+      `crushes ${victim}'s skull with a cinder block — red mist.`,
+      `drives a jagged spear through ${victim} — choking gurgle.`,
+      `hurls ${victim} onto the spikes — a final scream.`,
+      `hacks ${victim} down with twin cleavers — gore everywhere.`,
+      `kicks ${victim} into burning wreckage — flesh crackles.`
+    ];
+    const line = `<b>${attacker}</b> ${methods[Math.floor(Math.random()*methods.length)]}`;
+
+    // Log + visual splatter at victim's spot
+    killLog(line);
+    splatterAtFighter(victim);
+
+    // Remove victim
+    eliminate(victim);
+
+    scheduleNextTurn();
+  }
+
+  function finishBattle(){
+    clearTimeout(turnTimer);
+    if(alive.length === 1){
+      const champ = alive[0];
+      // crown mark on arena tile
+      const tile = document.querySelector(`.fighter[data-name="${champ}"]`);
+      if(tile){ tile.classList.add('crowned'); }
+      // build final rankings: winner first, then reverse elimination order
+      const finalRanks = [champ, ...eliminatedOrder.slice().reverse()];
+      renderRankings(finalRanks);
+      // winner cinematic (blood lens -> crown)
+      crownWinner(champ);
+      killLog(`🏆 <b>${champ}</b> stands alone — crowned in ruin.`);
+    }else{
+      renderRankings(eliminatedOrder.slice().reverse()); // fallback
+    }
+    running=false;
+    startBtn.disabled=false;
+  }
+
+  // ====== VISUALS ======
+  function splatterAtFighter(name){
+    const node = document.querySelector(`.fighter[data-name="${name}"]`);
+    if(!node) return;
+    const splat = document.createElement('div');
+    splat.className='splatter';
+    // place centered on fighter tile
+    const rect = arena.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
+    splat.style.left = (r.left - rect.left - 20) + 'px';
+    splat.style.top  = (r.top  - rect.top  - 20) + 'px';
+    arena.appendChild(splat);
+    setTimeout(()=>splat.remove(), 1400);
+  }
+
+  function crownWinner(name){
+    // Blood lens
+    const blood = document.createElement('div');
+    blood.id = 'blood-lens';
+    document.body.appendChild(blood);
+    // After lens fades, show overlay
+    setTimeout(()=>{
+      const overlay = document.createElement('div');
+      overlay.id = 'winner-overlay';
+      overlay.innerHTML = `<div class="crown">👑</div><div class="winner-name">${name} is the Champion!</div>`;
+      document.body.appendChild(overlay);
+    }, 2800);
+  }
+
+  // ====== STATE HELPERS ======
+  function eliminate(name){
+    // remove fighter node
+    const node = document.querySelector(`.fighter[data-name="${name}"]`);
+    if(node) node.remove();
+    // update arrays
+    alive = alive.filter(n=>n!==name);
+    eliminatedOrder.push(name);
+    // live preview: show partial rankings (winner unknown yet)
+    const preview = [...eliminatedOrder].slice().reverse();
+    renderRankings(preview, true);
+  }
+
+  function renderRankings(list, isPreview=false){
+    rankingsBox.innerHTML = "<h2>Final Rankings</h2>";
+    // if preview, show muted note
+    if(isPreview){
+      const p = document.createElement('div');
+      p.className='muted';
+      p.style.textAlign='center';
+      p.style.marginBottom='6px';
+      p.textContent = "Updating… winner will appear at the top when the battle ends.";
+      rankingsBox.appendChild(p);
+    }
+    list.forEach((name,i)=>{
+      const div = document.createElement('div');
+      div.className='rank-entry';
+      div.innerHTML = `<span>${i+1}.</span> ${name}`;
+      rankingsBox.appendChild(div);
+    });
+  }
+
+  function killLog(html){
+    const p = document.createElement('p');
+    p.className='kill-entry flash';
+    p.innerHTML = html;
+    logBox.appendChild(p);
+    logBox.scrollTop = logBox.scrollHeight;
+    setTimeout(()=>p.classList.remove('flash'), 700);
+  }
+
+  function pickRandom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  function drift(node){
+    if(!node.isConnected) return;
+    const jitter = ()=> (Math.random()*2-1)*16; // small drift
+    const x = parseFloat(node.style.left||'0') + jitter();
+    const y = parseFloat(node.style.top ||'0') + jitter();
+    const maxX = Math.max(0, arena.clientWidth - 80);
+    const maxY = Math.max(0, arena.clientHeight - 80);
+    node.style.left = clamp(x, 4, maxX) + 'px';
+    node.style.top  = clamp(y, 4, maxY) + 'px';
+    setTimeout(()=>drift(node), 700 + Math.random()*900);
+  }
+  function clamp(v,min,max){ return Math.min(max, Math.max(min,v)); }
+</script>
+</body>
+</html>
